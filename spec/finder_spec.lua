@@ -87,7 +87,7 @@ local function load(opts)
         if game.npcs[id] == "error" then error("bad row") end
         return game.npcs[id]
       end,
-      npcFlags = function(id) return info(id, "flags") or 0 end,
+      npcFlags = function(id) return info(id, "flags") end, -- nil where QuestieDB has none
       subName = function(id) return info(id, "title") end,
       friendlyToFaction = function(id) return info(id, "faction") end,
       spawns = function(id) return info(id, "spawns") end,
@@ -849,8 +849,112 @@ describe("the nearest service", function()
     w:Tf("nearest Repair")
     assert.same({ "Near Smith" }, w.db.modules.finder.targets)
     w:Tf("nearest pizza")
-    assert.matches("/tf nearest <one of: vendor, repair, banker", w.printed[#w.printed])
+    assert.matches("/tf nearest <one of: vendor, general, trade, reagents, repair, banker", w.printed[#w.printed])
     assert.same({ "Near Smith" }, w.db.modules.finder.targets)
+  end)
+
+  describe("kinds of vendor", function()
+    local VENDOR_NPCS = {
+      [1] = "Plain Vendor", [2] = "Goods Lady", [3] = "Trade Guy", [4] = "Reagent Gal",
+      [5] = "Horde Goods", [6] = "Smith Supplies",
+    }
+    local VENDOR_INFO = {
+      [1] = { flags = VENDOR, faction = "AH", spawns = { [12] = { { 99, 100 } } } },
+      [2] = { flags = VENDOR, title = "General Goods", faction = "A", spawns = { [12] = { { 90, 100 } } } },
+      [3] = { flags = VENDOR, title = "Trade Supplies", faction = "AH", spawns = { [12] = { { 80, 100 } } } },
+      [4] = { flags = VENDOR, title = "Reagent Vendor", faction = "A", spawns = { [12] = { { 70, 100 } } } },
+      [5] = { flags = VENDOR, title = "General Goods Vendor", faction = "H", spawns = { [12] = { { 98, 100 } } } },
+      [6] = { flags = VENDOR, title = "Blacksmithing Supplies", faction = "A", spawns = { [12] = { { 97, 100 } } } },
+    }
+    local function nearest(key)
+      local w = ready({ npcs = VENDOR_NPCS, npcInfo = VENDOR_INFO })
+      w.finder:FindNearest(key)
+      return w.db.modules.finder.targets[1], w
+    end
+
+    it("finds the nearest of each by its title", function()
+      assert.equal("Goods Lady", nearest("general"))
+      assert.equal("Trade Guy", nearest("trade"))
+      assert.equal("Reagent Gal", nearest("reagents"))
+    end)
+
+    it("still finds the nearest vendor of any kind", function()
+      assert.equal("Plain Vendor", nearest("vendor"))
+    end)
+
+    it("is the name as well as the key", function()
+      assert.equal("Goods Lady", nearest("General goods"))
+    end)
+
+    it("skips the other faction's, and says so when there's none", function()
+      local w = ready({ npcs = VENDOR_NPCS, npcInfo = {
+        [5] = VENDOR_INFO[5], [1] = VENDOR_INFO[1],
+      } })
+      w.finder:FindNearest("general")
+      assert.same({}, w.db.modules.finder.targets)
+      assert.matches("doesn't know a general goods", w.printed[#w.printed])
+    end)
+
+    it("is listed in the window, apart from the other services", function()
+      local w = ready({ npcs = VENDOR_NPCS, npcInfo = VENDOR_INFO })
+      local out = {}
+      for i, entry in ipairs(w.finder:Browse("", { services = true, vendors = true }, 10)) do
+        out[i] = entry.kind == "header" and ("%s (%d)"):format(entry.title, entry.count)
+          or ("  %s [%s]"):format(entry.label, entry.note)
+      end
+      assert.same({
+        "Nearest services (1)",
+        "  Vendor: Plain Vendor [10 yd]",
+        "Nearest vendor types (3)",
+        "  General goods: Goods Lady [100 yd]",
+        "  Trade goods: Trade Guy [200 yd]",
+        "  Reagents: Reagent Gal [300 yd]",
+      }, out)
+    end)
+  end)
+
+  describe("an NPC QuestieDB gives no flags", function()
+    local FLIGHT = 8
+    local NAMES = {
+      [1] = "Gryphon Lady", [2] = "Horde Rider", [3] = "Hostile Rider", [4] = "Flagged Master",
+      [5] = "Stable Hand", [6] = "Goods Peddler", [7] = "Quest Giver",
+    }
+    local FLAGLESS = {
+      [1] = { title = "Gryphon Master", faction = "A", spawns = { [12] = { { 100, 70 } } } },
+      [2] = { title = "Wind Rider Master", faction = "H", spawns = { [12] = { { 100, 95 } } } },
+      [3] = { title = "Gryphon Master", spawns = { [12] = { { 100, 99 } } } },
+      [4] = { flags = FLIGHT, title = "Flight Master", faction = "A", spawns = { [12] = { { 100, 10 } } } },
+      [5] = { title = "Stable Master", faction = "AH", spawns = { [12] = { { 90, 100 } } } },
+      [6] = { title = "Trade Goods", faction = "AH", spawns = { [12] = { { 80, 100 } } } },
+      [7] = { title = "Quest Giver", faction = "A", spawns = { [12] = { { 100, 100 } } } },
+    }
+    local function nearest(key)
+      local w = ready({ npcs = NAMES, npcInfo = FLAGLESS })
+      w.finder:FindNearest(key)
+      return w.db.modules.finder.targets[1]
+    end
+
+    it("is read from its title, so a flight master is found", function()
+      -- The Horde's is closer, and so is a faction-less one, but neither is yours.
+      assert.equal("Gryphon Lady", nearest("flight"))
+    end)
+
+    it("is still beaten by a closer, properly flagged one", function()
+      FLAGLESS[4].spawns = { [12] = { { 100, 90 } } }
+      local found = nearest("flight")
+      FLAGLESS[4].spawns = { [12] = { { 100, 10 } } }
+      assert.equal("Flagged Master", found)
+    end)
+
+    it("covers stable masters and vendors by kind too", function()
+      assert.equal("Stable Hand", nearest("stable"))
+      assert.equal("Goods Peddler", nearest("trade"))
+      assert.equal("Goods Peddler", nearest("vendor"))
+    end)
+
+    it("is ignored when its title is nothing to find", function()
+      assert.is_nil(nearest("banker"))
+    end)
   end)
 
   it("is listed in the window, services and profession trainers apart", function()
@@ -1140,12 +1244,21 @@ describe("sharing the find list", function()
       assert.matches("/targetexact Black Ooze", w:Macro())
     end)
 
-    it("adds to the list when asked to", function()
-      local w = load({ finder = { targets = { "Mine", "Black Ooze" } } })
+    it("keeps the sender's order when replacing", function()
+      local w = load({ finder = { targets = { "Mine" } } })
       popups(w)
-      receive(w, "1;Black Ooze;Green Ooze")
+      receive(w, "1;Zed;Alpha;Mid")
+      w.finder:AcceptShare()
+      assert.same({ "Zed", "Alpha", "Mid" }, w.db.modules.finder.targets)
+    end)
+
+    it("keeps the sender's order when adding, putting their mobs first", function()
+      local w = load({ finder = { targets = { "Mine", "Mid", "Other" } } })
+      popups(w)
+      receive(w, "1;Zed;Alpha;Mid")
       assert.is_true(w.finder:AcceptShare(true))
-      assert.same({ "Mine", "Black Ooze", "Green Ooze" }, w.db.modules.finder.targets)
+      assert.same({ "Zed", "Alpha", "Mid", "Mine", "Other" }, w.db.modules.finder.targets)
+      assert.matches("/targetexact Zed\n/cleartarget %[dead%]\n/targetexact %[noexists%] Alpha", w:Macro())
     end)
 
     it("keeps the list when declined, and can't be accepted afterwards", function()

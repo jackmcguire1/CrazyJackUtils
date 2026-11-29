@@ -1,15 +1,15 @@
-# CrazyJackUtils v2026.48.6
-
-You can now share your find list with other players.
+# CrazyJackUtils v2026.48.7
 
 ## Added
 
-- **Share your find list.** Click **Share** in the `/tf` window, or type `/tf share`, to send your list to your target (if it's a player) or to your party or raid. `/tf share <player>` sends it to one player.
-- **The other player is asked first.** They get a prompt showing who sent the list and which mobs are on it. **Replace mine** swaps their find list for yours, **Add to mine** puts your mobs on the end of theirs, and **Decline** (or ignoring it for a minute) changes nothing.
-- **Accept find lists shared by other players** in the options turns receiving off.
+- **Pick a kind of vendor.** The shift-click menu has a new **Vendor type** column: **General goods**, **Trade goods** and **Reagents**. The window lists them under **Nearest vendor types**, and `/tf nearest general`, `/tf nearest trade` and `/tf nearest reagents` work from chat. **Vendor** still finds any vendor.
+
+## Fixed
+
+- **The right flight master in Riverglades.** QuestieDB has no flags for some NPCs in the new zones, including both Riverglades flight masters, so they were skipped and a flight master from somewhere else was chosen. Target Finder now reads the NPC's title when there are no flags, for flight masters, stable masters, bankers, auctioneers, innkeepers and trade, general and reagent vendors. It only does this for NPCs that QuestieDB lists as friendly to a faction, so the other faction's flight master is still left out.
+- **Shared find lists keep their order.** The macro tries mobs in list order, so the order is the priority. **Add to mine** now puts the shared mobs at the front of your list, in the sender's order, followed by the rest of yours. Before, they went on the end, where they could be left out of the macro. **Replace mine** is unchanged.
 
 ## Good to know
 
-- Both players need CrazyJackUtils.
-- A long list is cut at the last mob name that fits in one message, and chat says how many were sent.
-- Lists from players on your ignore list are skipped, and one player can only send you a list once every ten seconds.
+- **Dalaran has nothing nearby to find.** Forever's City of Dalaran is an instance-style zone. QuestieDB knows almost none of its NPCs, has no map for it, and the game doesn't tell addons where you are inside it.
+- Kinds of vendor are matched by the NPC's title, so they work on English clients only, like the trainers.

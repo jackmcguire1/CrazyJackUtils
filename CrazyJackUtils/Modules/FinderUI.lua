@@ -512,18 +512,26 @@ local function HideHelperMenu()
 end
 menuCatcher:SetScript("OnClick", HideHelperMenu)
 
+-- One column per service group, left to right, each headed by its title.
+local MENU_GROUPS = {
+  { "service", "Find the nearest" },
+  { "vendor", "Vendor type" },
+  { "profession", "Profession trainer" },
+}
+
 do
-  local counts = { [false] = 0, [true] = 0 } -- rows so far in each column
-  for _, column in ipairs({ { false, "Find the nearest" }, { true, "Profession trainer" } }) do
-    local title = Label(helperMenu, column[2], "GameFontNormalSmall")
-    title:SetPoint("TOPLEFT", 8 + (column[1] and MENU_COLUMN or 0), -8)
+  local counts, columns = {}, {} -- rows so far in each group's column, and its column number
+  for i, group in ipairs(MENU_GROUPS) do
+    counts[group[1]], columns[group[1]] = 0, i - 1
+    local title = Label(helperMenu, group[2], "GameFontNormalSmall")
+    title:SetPoint("TOPLEFT", 8 + (i - 1) * MENU_COLUMN, -8)
   end
   for _, service in ipairs(module.SERVICES) do
-    local row = counts[service.profession] + 1
-    counts[service.profession] = row
+    local row = counts[service.group] + 1
+    counts[service.group] = row
     local pick = CreateFrame("Button", nil, helperMenu, "SecureActionButtonTemplate")
     pick:SetSize(MENU_COLUMN - 8, MENU_ROW)
-    pick:SetPoint("TOPLEFT", 6 + (service.profession and MENU_COLUMN or 0), -8 - row * MENU_ROW)
+    pick:SetPoint("TOPLEFT", 6 + columns[service.group] * MENU_COLUMN, -8 - row * MENU_ROW)
     pick:RegisterForClicks("AnyUp", "AnyDown")
     pick:SetAttribute("type1", "macro")
     pick:SetAttribute("macro", module.MACRO_NAME)
@@ -537,7 +545,9 @@ do
       if not down then HideHelperMenu() end
     end)
   end
-  helperMenu:SetSize(MENU_COLUMN * 2 + 8, 16 + (math.max(counts[false], counts[true]) + 1) * MENU_ROW)
+  local tallest = 0
+  for _, rows in pairs(counts) do tallest = math.max(tallest, rows) end
+  helperMenu:SetSize(MENU_COLUMN * #MENU_GROUPS + 8, 16 + (tallest + 1) * MENU_ROW)
 end
 
 -- In combat the panel can't be shown, so there it's one of the game's menus: it finds
@@ -549,14 +559,17 @@ local function ShowPlainMenu(owner)
   end
   MenuUtil.CreateContextMenu(owner, function(_, root)
     root:CreateTitle("Find the nearest")
-    local professions -- a submenu, made when the first profession comes up
+    local submenus = {} -- [group] = its submenu, made when its first service comes up
     for _, service in ipairs(module.SERVICES) do
       local function find() module:FindNearest(service.key) end
-      if service.profession then
-        professions = professions or root:CreateButton("Profession trainer")
-        professions:CreateButton(service.name, find)
-      else
+      if service.group == "service" then
         root:CreateButton(service.name, find)
+      else
+        local group = service.group
+        if not submenus[group] then
+          submenus[group] = root:CreateButton(group == "vendor" and "Vendor type" or "Profession trainer")
+        end
+        submenus[group]:CreateButton(service.name, find)
       end
     end
   end)

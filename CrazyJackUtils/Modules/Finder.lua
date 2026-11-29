@@ -58,9 +58,16 @@ local FLAGS = {
 }
 
 -- The services Target Finder can find the nearest of. `class`: only your class's trainer.
--- `words`: the trainer's title must contain one of them (English clients).
+-- `words`: the NPC's title must contain one of them (English clients). `group` is where the
+-- menus list it: "service" (the default), "vendor" for a kind of vendor, or "profession"
+-- for a trainer, which is what `words` without a group means.
 local SERVICES = {
   { key = "vendor", name = "Vendor", flag = "VENDOR" },
+  { key = "general", name = "General goods", flag = "VENDOR", group = "vendor",
+    words = { "general goods", "general suppl" } },
+  { key = "trade", name = "Trade goods", flag = "VENDOR", group = "vendor",
+    words = { "trade goods", "trade suppl" } },
+  { key = "reagents", name = "Reagents", flag = "VENDOR", group = "vendor", words = { "reagent" } },
   { key = "repair", name = "Repair", flag = "REPAIR" },
   { key = "banker", name = "Banker", flag = "BANKER" },
   { key = "innkeeper", name = "Innkeeper", flag = "INNKEEPER" },
@@ -81,7 +88,9 @@ local SERVICES = {
   { key = "skinning", name = "Skinning", flag = "TRAINER", words = { "skinn" } },
   { key = "tailoring", name = "Tailoring", flag = "TRAINER", words = { "tailor" } },
 }
-for _, service in ipairs(SERVICES) do service.profession = service.words ~= nil end
+for _, service in ipairs(SERVICES) do
+  service.group = service.group or (service.words and "profession" or "service")
+end
 module.SERVICES = SERVICES
 
 local Plain = ns.Plain -- a value from the game, or nil if it's one of the game's secrets
@@ -397,13 +406,18 @@ function module:ReceiveShare(sender, text)
   if self.ShowOffer then self.ShowOffer(from, names) end
 end
 
--- The player said yes: the shared list replaces yours, or with `add` joins the end of it.
+-- The player said yes: the shared list replaces yours, or with `add` goes in front of it.
+-- Either way the sender's order is kept, since the macro tries mobs in list order.
 function module:AcceptShare(add)
   local offer = self.offer
   self.offer = nil
   if not (offer and self.active) then return false end
   if add then
-    for _, name in ipairs(offer.names) do self:Add(name) end
+    -- Their mobs first; SetTargets drops any of yours that are already among them.
+    local merged = {}
+    for _, name in ipairs(offer.names) do table.insert(merged, name) end
+    for _, name in ipairs(self.db.targets) do table.insert(merged, name) end
+    self:SetTargets(merged)
   else
     self:SetTargets(offer.names)
   end
@@ -610,6 +624,34 @@ local function FlagValue(name)
   return type(published) == "number" and published or FLAGS[name]
 end
 
+-- QuestieDB has some NPCs in the new Forever zones with no flags at all, flight masters
+-- among them (Riverglades' two, for one). Their title still says what they do.
+local TITLE_FLAGS = {
+  { "FLIGHT_MASTER", { "flight master", "wind rider master", "gryphon master", "hippogryph master",
+    "bat handler", "wyvern master" } },
+  { "STABLEMASTER", { "stable master", "stablemaster" } },
+  { "BANKER", { "banker" } },
+  { "AUCTIONEER", { "auctioneer" } },
+  { "INNKEEPER", { "innkeeper" } },
+  { "VENDOR", { "trade goods", "general goods", "reagent" } },
+}
+
+-- The flags a title implies, or nil if it implies none.
+local function TitleFlags(title)
+  if not title then return nil end
+  title = title:lower()
+  local flags = 0
+  for _, rule in ipairs(TITLE_FLAGS) do
+    for _, word in ipairs(rule[2]) do
+      if title:find(word, 1, true) then
+        flags = flags + FlagValue(rule[1])
+        break
+      end
+    end
+  end
+  return flags > 0 and flags or nil
+end
+
 -- The keys of the services an NPC with these flags and this title ("Warrior Trainer") offers.
 local function ServiceKeys(flags, title, class)
   local keys = {}
@@ -632,12 +674,19 @@ end
 -- Notes where NPC `id` stands if it offers a service to your faction.
 local function ReadService(npcs, id, name, faction, class)
   local flags = Field(npcs, "npcFlags", id)
-  if type(flags) ~= "number" or flags < 4 then return end -- below 4: just gossip and quests
   local title = Field(npcs, "subName", id)
   title = type(title) == "string" and title ~= "" and title or nil
+  local friendly = Field(npcs, "friendlyToFaction", id)
+  if type(flags) ~= "number" then
+    -- No flags at all. Trust the title only for an NPC that's friendly to someone: with no
+    -- faction either, it's more likely a hostile mob than a service.
+    flags = type(friendly) == "string" and TitleFlags(title) or nil
+    if not flags then return end
+  elseif flags < 4 then
+    return -- below 4: just gossip and quests
+  end
   local keys = ServiceKeys(flags, title, class)
   if #keys == 0 then return end
-  local friendly = Field(npcs, "friendlyToFaction", id)
   if faction and type(friendly) == "string" and not friendly:find(faction, 1, true) then return end
   local service = { name = name, title = title, keys = keys }
   for _, point in ipairs(SpawnPoints(npcs, id)) do
@@ -966,10 +1015,10 @@ function module:Browse(query, expanded, limit)
   if #seen > 0 then section("seen", "Recently seen mobs", seen, false) end
 
   local nearest = databaseState == "ready" and self:NearestServices() or {}
-  local function services(key, title, profession)
+  local function services(key, title, group)
     local rows = {}
     for _, service in ipairs(SERVICES) do
-      local hit = service.profession == profession and nearest[service.key]
+      local hit = service.group == group and nearest[service.key]
       if hit then
         table.insert(rows, { kind = "mob", name = hit.name, service = service.key, level = 0,
           label = service.name .. ": " .. hit.name, note = ("%d yd"):format(hit.distance + 0.5),
@@ -979,8 +1028,9 @@ function module:Browse(query, expanded, limit)
     if #rows == 0 or not header(key, title, {}, #rows, false) then return end
     for _, row in ipairs(rows) do table.insert(entries, row) end
   end
-  services("services", "Nearest services", false)
-  services("professions", "Nearest profession trainers", true)
+  services("services", "Nearest services", "service")
+  services("vendors", "Nearest vendor types", "vendor")
+  services("professions", "Nearest profession trainers", "profession")
   return entries
 end
 
