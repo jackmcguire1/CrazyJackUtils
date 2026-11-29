@@ -30,6 +30,7 @@ local module = ns.RegisterModule({
     expanded = {},       -- [section key] = whether you left that section of the window open
     minimapPins = true,  -- show the mobs' known spawn points on the minimap
     history = {},        -- the last few mobs put on the find list, newest first
+    acceptShares = true, -- ask before taking a find list another player shares with you
   },
 })
 ns.finder = module
@@ -291,6 +292,127 @@ function module:FindUnit()
   if not (self:UseUnit("mouseover") or self:UseUnit("target")) then
     ns.Print("hover over or target a mob first")
   end
+end
+
+---------------------------------------------------------------------------
+-- Sharing the find list. An addon message carries the names; the receiver is asked
+-- before anything changes, since the message comes from another player.
+---------------------------------------------------------------------------
+
+local SHARE_PREFIX = "CJUFind"
+local SHARE_VERSION = "1"    -- first field of a message, so a later format can be told apart
+local SHARE_BYTES = 250      -- an addon message holds 255
+local SHARE_MAX_NAMES = 20
+local SHARE_NAME_BYTES = 64
+local SHARE_COOLDOWN = 10    -- seconds between offers from the same player
+local SHARE_CHANNELS = { WHISPER = true, PARTY = true, RAID = true }
+local lastOffer = {}         -- [sender] = time() of their last offer
+
+-- The addon message for the find list, and how many of the mobs fit in it.
+function module:ShareText()
+  local text, sent = SHARE_VERSION, 0
+  for _, name in ipairs(self.db.targets) do
+    if #text + 1 + #name > SHARE_BYTES then break end
+    text = text .. ";" .. name
+    sent = sent + 1
+  end
+  return text, sent
+end
+
+-- Sends the find list to `player`, or to your raid or party without one.
+-- Returns false, after saying why, if it couldn't be sent.
+function module:Share(player)
+  if #self.db.targets == 0 then
+    ns.Print("your find list is empty, so there's nothing to share")
+    return false
+  end
+  local channel
+  if player then
+    channel = "WHISPER"
+  elseif IsInRaid() then
+    channel = "RAID"
+  elseif IsInGroup() then
+    channel = "PARTY"
+  else
+    ns.Print("you're not in a group - /tf share <player> sends it to one player")
+    return false
+  end
+  local text, sent = self:ShareText()
+  local result = C_ChatInfo.SendAddonMessage(SHARE_PREFIX, text, channel, player)
+  -- Older clients return a boolean, newer ones Enum.SendAddonMessageResult (0 is success).
+  if sent == 0 or result == false or (type(result) == "number" and result ~= 0) then
+    ns.Print("couldn't send your find list%s", sent == 0 and " - the first name is too long" or "")
+    return false
+  end
+  ns.Print("sent your find list (%d of %d mobs) to %s, who'll be asked to accept it",
+    sent, #self.db.targets, player or channel:lower())
+  return true
+end
+
+-- The player you have targeted, as a name to whisper, or nil if it isn't another player.
+local function TargetPlayer()
+  if not Plain(UnitExists("target")) then return nil end
+  if not Plain(UnitIsPlayer("target")) or Plain(UnitIsUnit("target", "player")) ~= false then return nil end
+  local name, realm = UnitName("target")
+  name, realm = Plain(name), Plain(realm)
+  if type(name) ~= "string" then return nil end
+  if type(realm) == "string" and realm ~= "" then return name .. "-" .. realm end
+  return name
+end
+
+-- What the window's Share button does: your target if it's a player, else your group.
+function module:ShareWithTarget()
+  return self:Share(TargetPlayer())
+end
+
+-- Takes the names out of a message. nil if it isn't one of ours or holds no usable name.
+local function ParseShare(text)
+  local fields = {}
+  for field in text:gmatch("[^;]+") do table.insert(fields, field) end
+  if fields[1] ~= SHARE_VERSION then return nil end
+  local names = {}
+  for i = 2, #fields do
+    if #names >= SHARE_MAX_NAMES then break end
+    -- Control characters and "|" (colour and link codes) can't come from a real mob name.
+    local name = #fields[i] <= SHARE_NAME_BYTES and Clean((fields[i]:gsub("[%c|]", " ")))
+    if name and not IndexOf(names, name) then table.insert(names, name) end
+  end
+  if #names == 0 then return nil end
+  return names
+end
+
+-- A find list arrived from `sender`. Holds it as the pending offer and, if the UI is
+-- loaded, asks the player; nothing changes until AcceptShare.
+function module:ReceiveShare(sender, text)
+  if not self.db.acceptShares then return end
+  if C_FriendList and C_FriendList.IsIgnored and C_FriendList.IsIgnored(sender) then return end
+  local names = ParseShare(text)
+  if not names then return end
+  local now = time()
+  if lastOffer[sender] and now - lastOffer[sender] < SHARE_COOLDOWN then return end
+  lastOffer[sender] = now
+  local from = sender:match("^[^-]+") or sender -- without their realm
+  self.offer = { sender = from, names = names }
+  ns.Print("%s wants to share their find list: %s", from, table.concat(names, ", "))
+  if self.ShowOffer then self.ShowOffer(from, names) end
+end
+
+-- The player said yes: the shared list replaces yours, or with `add` joins the end of it.
+function module:AcceptShare(add)
+  local offer = self.offer
+  self.offer = nil
+  if not (offer and self.active) then return false end
+  if add then
+    for _, name in ipairs(offer.names) do self:Add(name) end
+  else
+    self:SetTargets(offer.names)
+  end
+  ns.Print("finding %s, shared by %s", table.concat(self.db.targets, ", "), offer.sender)
+  return true
+end
+
+function module:DeclineShare()
+  self.offer = nil
 end
 
 ---------------------------------------------------------------------------
@@ -925,6 +1047,14 @@ module.events = {
     if self.UpdateUI then self.UpdateUI() end
   end,
   PLAYER_ENTERING_WORLD = function(self) self:Sync(false) end,
+  -- In instances and combat any of these can be a secret value, which Plain turns to nil.
+  CHAT_MSG_ADDON = function(self, prefix, text, channel, sender)
+    prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)
+    if prefix ~= SHARE_PREFIX or not SHARE_CHANNELS[channel] then return end
+    if type(text) ~= "string" or type(sender) ~= "string" then return end
+    if sender:match("^[^-]+") == UnitName("player") then return end -- our own group message
+    self:ReceiveShare(sender, text)
+  end,
   PLAYER_REGEN_DISABLED = function(self)
     if self.OnCombat then self.OnCombat() end
   end,
@@ -938,6 +1068,9 @@ function module:OnInit()
   -- Forget the mobs seen longest ago.
   local names = SeenNames(self.db.seen)
   for i = SEEN_LIMIT + 1, #names do self.db.seen[names[i]] = nil end
+  if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+    C_ChatInfo.RegisterAddonMessagePrefix(SHARE_PREFIX)
+  end
   if self.InitUI then self.InitUI() end
 end
 
@@ -987,6 +1120,9 @@ SlashCmdList.CRAZYJACKUTILSFINDER = function(input)
     ns.Print("finding: %s", table.concat(module.db.targets, ", "))
   elseif (cmd == "-" or cmd == "remove") and arg ~= "" then
     if not module:Remove(arg) then ns.Print("%s isn't on the find list", arg) end
+  elseif cmd == "share" then
+    -- With a name, to that player; without, to your target if it's a player, else your group.
+    if arg ~= "" then module:Share(arg) else module:ShareWithTarget() end
   elseif cmd == "nearest" and ServiceNamed(arg) then
     module:FindNearest(arg)
   elseif cmd == "nearest" then
@@ -994,7 +1130,7 @@ SlashCmdList.CRAZYJACKUTILSFINDER = function(input)
     for i, service in ipairs(SERVICES) do names[i] = service.key end
     ns.Print("/tf nearest <one of: %s>", table.concat(names, ", "))
   elseif cmd == "help" or cmd == "?" then
-    ns.Print("/tf - window | <name> | + <name> | - <name> | hover | list | clear | nearest <service>")
+    ns.Print("/tf - window | <name> | + <name> | - <name> | hover | list | clear | share [player] | nearest <service>")
   else
     module:SetTargets({ input })
     ns.Print("finding %s", table.concat(module.db.targets, ", "))

@@ -1,14 +1,15 @@
-# CrazyJackUtils v2026.48.5
+# CrazyJackUtils v2026.48.6
 
-ForeverUtils is now called CrazyJackUtils. Nothing else about it has changed.
+You can now share your find list with other players.
 
-## Changed
+## Added
 
-- **New name.** The addon shows as **CrazyJackUtils** in your addon list, the options and chat.
-- **`/fu` and `/tf` still work,** and so do the `FUFind` macros on your action bars. `/cju` and `/crazyjackutils` also open the options; `/foreverutils` is gone.
+- **Share your find list.** Click **Share** in the `/tf` window, or type `/tf share`, to send your list to your target (if it's a player) or to your party or raid. `/tf share <player>` sends it to one player.
+- **The other player is asked first.** They get a prompt showing who sent the list and which mobs are on it. **Replace mine** swaps their find list for yours, **Add to mine** puts your mobs on the end of theirs, and **Decline** (or ignoring it for a minute) changes nothing.
+- **Accept find lists shared by other players** in the options turns receiving off.
 
-## If you had ForeverUtils installed
+## Good to know
 
-- **Your settings start fresh.** The game saves settings under the addon's name, so your find list, history and options reset once.
-- **Key bindings need setting again,** under Key Bindings → AddOns → CrazyJackUtils.
-- **Delete the old `ForeverUtils` folder** from `Interface/AddOns` if you installed by hand, or both will load.
+- Both players need CrazyJackUtils.
+- A long list is cut at the last mob name that fits in one message, and chat says how many were sent.
+- Lists from players on your ignore list are skipped, and one player can only send you a list once every ten seconds.

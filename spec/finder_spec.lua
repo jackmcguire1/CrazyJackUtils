@@ -18,6 +18,11 @@ local function load(opts)
     titles = {},        -- [questID] = title, else "Quest <id>"
     -- [npc id] = { flags = ..., title = ..., faction = "A" | "H" | "AH", spawns = { [area] = { { x, y } } } }
     npcInfo = opts.npcInfo or {},
+    group = nil,        -- "party" or "raid" when grouped
+    sentMessages = {},  -- addon messages sent: { prefix, text, channel, target }
+    sendResult = 0,     -- what SendAddonMessage returns
+    prefixes = {},      -- addon message prefixes registered
+    ignored = {},       -- [name] = true
     secret = {}, -- stands in for a value the game withholds; issecretvalue knows it
     player = { n = 0, w = 0, continent = 0 }, -- nil where the game won't say
     facing = nil,
@@ -50,6 +55,19 @@ local function load(opts)
       game.macros[index].body = body
     end,
     issecretvalue = function(value) return value == game.secret end,
+    IsInGroup = function() return game.group ~= nil end,
+    IsInRaid = function() return game.group == "raid" end,
+    UnitIsUnit = function(a, b)
+      return game.units[a] ~= nil and game.units[b] ~= nil and game.units[a].name == game.units[b].name
+    end,
+    C_ChatInfo = {
+      RegisterAddonMessagePrefix = function(prefix) table.insert(game.prefixes, prefix) end,
+      SendAddonMessage = function(prefix, text, channel, target)
+        table.insert(game.sentMessages, { prefix, text, channel, target })
+        return game.sendResult
+      end,
+    },
+    C_FriendList = { IsIgnored = function(name) return game.ignored[name] or false end },
     UnitExists = function(unit) return game.units[unit] ~= nil end,
     UnitName = function(unit) return game.units[unit] and game.units[unit].name end,
     UnitIsTapDenied = function(unit) return game.units[unit] and game.units[unit].tagged or false end,
@@ -111,6 +129,7 @@ local function load(opts)
   })
   w.game = game
   w.finder = w.ns.finder
+  game.units.player = { name = "Me", player = true }
   function w:Tf(input) self.env.SlashCmdList.CRAZYJACKUTILSFINDER(input) end
   function w:Macro() return game.macros[1] and game.macros[1].body end
   -- Runs timers until none are left, returning how many ran.
@@ -1002,5 +1021,239 @@ describe("minimap pins", function()
   it("are absent without QuestieDB", function()
     local w = load({ finder = { targets = { "Green Ooze" } } })
     assert.same({}, pins(w, 200))
+  end)
+end)
+
+describe("sharing the find list", function()
+  local function last(w) return w.game.sentMessages[#w.game.sentMessages] end
+  -- Delivers `text` as an addon message from `sender`.
+  local function receive(w, text, sender, channel, prefix)
+    w:Fire("CHAT_MSG_ADDON", prefix or "CJUFind", text, channel or "WHISPER", sender or "Bob-Realm")
+  end
+  local function popups(w)
+    local shown = {}
+    w.finder.ShowOffer = function(sender, names) table.insert(shown, { sender = sender, names = names }) end
+    return shown
+  end
+
+  it("registers its message prefix", function()
+    assert.same({ "CJUFind" }, load().game.prefixes)
+  end)
+
+  describe("sending", function()
+    it("whispers the list to a named player", function()
+      local w = load({ finder = { targets = { "Black Ooze", "Green Ooze" } } })
+      w:Tf("share Bob")
+      assert.same({ "CJUFind", "1;Black Ooze;Green Ooze", "WHISPER", "Bob" }, last(w))
+    end)
+
+    it("sends to the raid, else the party, when no one is named", function()
+      local w = load({ finder = { targets = { "Black Ooze" } } })
+      w.game.group = "party"
+      w:Tf("share")
+      assert.equal("PARTY", last(w)[3])
+      w.game.group = "raid"
+      w:Tf("share")
+      assert.equal("RAID", last(w)[3])
+    end)
+
+    it("prefers a targeted player over the group", function()
+      local w = load({ finder = { targets = { "Black Ooze" } } })
+      w.game.group = "party"
+      w.game.units.target = { name = "Bob", player = true }
+      w:Tf("share")
+      assert.same({ "CJUFind", "1;Black Ooze", "WHISPER", "Bob" }, last(w))
+    end)
+
+    it("whispers a player on another realm by name and realm", function()
+      local w = load({ finder = { targets = { "Black Ooze" } } })
+      w.env.UnitName = function(unit)
+        if unit == "target" then return "Bob", "Realm" end
+        return "Me"
+      end
+      w.game.units.target = { name = "Bob", player = true }
+      w:Tf("share")
+      assert.equal("Bob-Realm", last(w)[4])
+    end)
+
+    it("ignores a target that is a mob or yourself", function()
+      local w = load({ finder = { targets = { "Black Ooze" } } })
+      w.game.units.target = { name = "Black Ooze" }
+      w:Tf("share")
+      assert.is_nil(last(w))
+      w.game.units.target = { name = "Me", player = true }
+      w:Tf("share")
+      assert.is_nil(last(w))
+    end)
+
+    it("says so when there's no one to send to", function()
+      local w = load({ finder = { targets = { "Black Ooze" } } })
+      w:Tf("share")
+      assert.is_nil(last(w))
+      assert.matches("not in a group", w.printed[#w.printed])
+    end)
+
+    it("won't send an empty list", function()
+      local w = load()
+      w:Tf("share Bob")
+      assert.is_nil(last(w))
+      assert.matches("nothing to share", w.printed[#w.printed])
+    end)
+
+    it("leaves out the mobs that don't fit in one message", function()
+      local names = {}
+      for i = 1, 20 do names[i] = ("Some Very Long Mob Name Number %02d"):format(i) end
+      local w = load({ finder = { targets = names } })
+      w:Tf("share Bob")
+      assert.is_true(#last(w)[2] <= 250)
+      assert.matches("^1;Some Very Long Mob Name Number 01;", last(w)[2])
+      assert.matches("%(%d of 20 mobs%)", w.printed[#w.printed])
+    end)
+
+    it("reports a failed send", function()
+      local w = load({ finder = { targets = { "Black Ooze" } } })
+      w.game.sendResult = 3 -- Enum.SendAddonMessageResult.AddonMessageThrottle
+      w:Tf("share Bob")
+      assert.matches("couldn't send", w.printed[#w.printed])
+      w.game.sendResult = false
+      w:Tf("share Bob")
+      assert.matches("couldn't send", w.printed[#w.printed])
+    end)
+  end)
+
+  describe("receiving", function()
+    it("asks first and changes nothing until accepted", function()
+      local w = load({ finder = { targets = { "Mine" } } })
+      local shown = popups(w)
+      receive(w, "1;Black Ooze;Green Ooze")
+      assert.same({ { sender = "Bob", names = { "Black Ooze", "Green Ooze" } } }, shown)
+      assert.same({ "Mine" }, w.db.modules.finder.targets)
+      assert.is_nil(w:Macro())
+    end)
+
+    it("replaces the list when accepted", function()
+      local w = load({ finder = { targets = { "Mine" } } })
+      popups(w)
+      receive(w, "1;Black Ooze;Green Ooze")
+      assert.is_true(w.finder:AcceptShare())
+      assert.same({ "Black Ooze", "Green Ooze" }, w.db.modules.finder.targets)
+      assert.matches("/targetexact Black Ooze", w:Macro())
+    end)
+
+    it("adds to the list when asked to", function()
+      local w = load({ finder = { targets = { "Mine", "Black Ooze" } } })
+      popups(w)
+      receive(w, "1;Black Ooze;Green Ooze")
+      assert.is_true(w.finder:AcceptShare(true))
+      assert.same({ "Mine", "Black Ooze", "Green Ooze" }, w.db.modules.finder.targets)
+    end)
+
+    it("keeps the list when declined, and can't be accepted afterwards", function()
+      local w = load({ finder = { targets = { "Mine" } } })
+      popups(w)
+      receive(w, "1;Black Ooze")
+      w.finder:DeclineShare()
+      assert.is_false(w.finder:AcceptShare())
+      assert.same({ "Mine" }, w.db.modules.finder.targets)
+    end)
+
+    it("only takes the newest offer", function()
+      local w = load()
+      popups(w)
+      receive(w, "1;Black Ooze", "Bob-Realm")
+      receive(w, "1;Green Ooze", "Eve-Realm")
+      w.finder:AcceptShare()
+      assert.same({ "Green Ooze" }, w.db.modules.finder.targets)
+    end)
+
+    it("accepts group messages but not other channels", function()
+      local w = load()
+      local shown = popups(w)
+      receive(w, "1;Black Ooze", "Bob-Realm", "GUILD")
+      receive(w, "1;Black Ooze", "Bob-Realm", "SAY")
+      assert.equal(0, #shown)
+      receive(w, "1;Black Ooze", "Bob-Realm", "PARTY")
+      assert.equal(1, #shown)
+    end)
+
+    it("ignores other prefixes, your own messages and other versions", function()
+      local w = load()
+      local shown = popups(w)
+      receive(w, "1;Black Ooze", "Bob-Realm", "WHISPER", "Other")
+      receive(w, "1;Black Ooze", "Me-Realm", "PARTY")
+      receive(w, "2;Black Ooze")
+      receive(w, "Black Ooze")
+      receive(w, "1")
+      assert.equal(0, #shown)
+    end)
+
+    it("ignores secret values", function()
+      local w = load()
+      local shown = popups(w)
+      w:Fire("CHAT_MSG_ADDON", "CJUFind", w.game.secret, "WHISPER", "Bob")
+      w:Fire("CHAT_MSG_ADDON", "CJUFind", "1;Black Ooze", "WHISPER", w.game.secret)
+      w:Fire("CHAT_MSG_ADDON", w.game.secret, "1;Black Ooze", "WHISPER", "Bob")
+      assert.equal(0, #shown)
+      assert.same({}, w.ns.errors)
+    end)
+
+    it("ignores players you have ignored", function()
+      local w = load()
+      local shown = popups(w)
+      w.game.ignored["Bob-Realm"] = true
+      receive(w, "1;Black Ooze")
+      assert.equal(0, #shown)
+    end)
+
+    it("ignores everything when turned off", function()
+      local w = load({ finder = { acceptShares = false } })
+      local shown = popups(w)
+      receive(w, "1;Black Ooze")
+      assert.equal(0, #shown)
+    end)
+
+    it("limits how often one player can ask", function()
+      local w = load()
+      local shown = popups(w)
+      receive(w, "1;Black Ooze")
+      receive(w, "1;Green Ooze")
+      assert.equal(1, #shown)
+      w.game.now = w.game.now + 11
+      receive(w, "1;Green Ooze")
+      assert.equal(2, #shown)
+    end)
+
+    it("cleans names so a sender can't smuggle in macro or link codes", function()
+      local w = load()
+      popups(w)
+      receive(w, "1;|cffff0000Red|r Mob;Bad [Mob];Tab\tName;" .. ("x"):rep(65) .. ";Black Ooze;black ooze")
+      w.finder:AcceptShare()
+      assert.same({ "cffff0000Red r Mob", "Bad Mob", "Tab Name", "Black Ooze" }, w.db.modules.finder.targets)
+    end)
+
+    it("takes at most twenty names", function()
+      local names = {}
+      for i = 1, 30 do names[i] = "Mob " .. i end
+      local w = load()
+      popups(w)
+      receive(w, "1;" .. table.concat(names, ";"))
+      w.finder:AcceptShare()
+      assert.equal(20, #w.db.modules.finder.targets)
+    end)
+
+    it("still reports the offer in chat without the UI loaded", function()
+      local w = load()
+      receive(w, "1;Black Ooze")
+      assert.matches("Bob wants to share", w.printed[#w.printed])
+    end)
+
+    it("won't be accepted once the module is off", function()
+      local w = load()
+      popups(w)
+      receive(w, "1;Black Ooze")
+      w:Slash("finder off")
+      assert.is_false(w.finder:AcceptShare())
+      assert.same({}, w.db.modules.finder.targets)
+    end)
   end)
 end)

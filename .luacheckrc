@@ -19,11 +19,21 @@ globals = {
   "SLASH_CRAZYJACKUTILS2",
   "SLASH_CRAZYJACKUTILS3",
   "SlashCmdList",
+  "StaticPopupDialogs",
 }
 
 read_globals = {
   -- WoW API
+  "ACCEPT",
+  "C_ChatInfo",
+  "C_FriendList",
   "C_Map",
+  "DECLINE",
+  "IsInGroup",
+  "IsInRaid",
+  "StaticPopup_Hide",
+  "StaticPopup_Show",
+  "UnitIsUnit",
   "C_Minimap",
   "CreateVector2D",
   "GetCVar",

@@ -41,6 +41,11 @@
     "InterfaceOptionsFrame_OpenToCategory",
     "Settings",
     "SlashCmdList",
+    "StaticPopupDialogs",
+    "StaticPopup_Hide",
+    "StaticPopup_Show",
+    "ACCEPT",
+    "DECLINE",
     "TargetFrame",
     "TooltipDataProcessor"
   ]

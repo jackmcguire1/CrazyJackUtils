@@ -381,6 +381,42 @@ clearButton:SetPoint("BOTTOMRIGHT", -14, 10)
 clearButton:SetText("Clear")
 clearButton:SetScript("OnClick", function() module:SetTargets({}) end)
 
+-- Sends the list to your target if it's a player, else to your party or raid.
+local shareButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+shareButton:SetSize(60, 22)
+shareButton:SetPoint("BOTTOMLEFT", 130, 10)
+shareButton:SetText("Share")
+shareButton:SetScript("OnClick", function() ns.Safe("share find list", module.ShareWithTarget, module) end)
+shareButton:SetScript("OnEnter", function(self)
+  GameTooltip:SetOwner(self, "ANCHOR_TOP")
+  GameTooltip:AddLine("Share your find list")
+  GameTooltip:AddLine("Sends it to your target if that's a player, otherwise to your party or raid. "
+    .. "They're asked before anything changes: replace theirs or add to it. "
+    .. "/tf share <player> picks someone by name.", 1, 1, 1, true)
+  GameTooltip:Show()
+end)
+shareButton:SetScript("OnLeave", function() GameTooltip:Hide() end)
+
+-- Asked when another player shares their find list. Nothing changes unless you accept.
+StaticPopupDialogs["CRAZYJACKUTILS_FIND_SHARE"] = {
+  text = "%s",
+  button1 = "Replace mine",
+  button2 = DECLINE,
+  button3 = "Add to mine",
+  OnAccept = function() ns.Safe("accept shared list", module.AcceptShare, module) end,
+  OnAlt = function() ns.Safe("add shared list", module.AcceptShare, module, true) end,
+  OnCancel = function() ns.Safe("decline shared list", module.DeclineShare, module) end, -- also on timeout
+  timeout = 60,
+  whileDead = true,
+  hideOnEscape = true,
+}
+
+function module.ShowOffer(sender, names)
+  StaticPopup_Show("CRAZYJACKUTILS_FIND_SHARE",
+    ("%s wants to share their find list with you:\n\n%s\n\nReplace yours with it, or add them to yours?")
+      :format(sender, table.concat(names, ", ")))
+end
+
 local function RefreshWindow()
   local db = module.db
   local _, used = module:MacroText()
@@ -849,7 +885,11 @@ local function UpdateUI()
   UpdateTargetButton()
   pinFrame:SetShown(module.active and db.minimapPins and #targets > 0)
   UpdateMapPins() -- the mob may have left the list, or the marker changed
-  if not module.active then window:Hide() end
+  if not module.active then
+    window:Hide()
+    module.offer = nil
+    StaticPopup_Hide("CRAZYJACKUTILS_FIND_SHARE")
+  end
   if window:IsShown() then RefreshWindow() end
 end
 
@@ -874,7 +914,10 @@ function module:BuildOptions(UI, anchor)
   local minimapPins = UI.Checkbox("Show spawn points on the minimap",
     "Where your mobs are known to spawn, drawn with the marker below. Needs QuestieDB.",
     self.db, "minimapPins", targetMenu, nil, { onChange = module.UpdateUI })
-  local marker, dropdown = UI.Dropdown("Mark the mob with", self.db, "marker", MARKERS, minimapPins, nil, 120,
+  local shares = UI.Checkbox("Accept find lists shared by other players",
+    "You're always asked first. Turn this off to ignore them.",
+    self.db, "acceptShares", minimapPins)
+  local marker, dropdown = UI.Dropdown("Mark the mob with", self.db, "marker", MARKERS, shares, nil, 120,
     function() module:Changed() end)
   local open = UI.Button("Open Target Finder", 150, function()
     if module.active then

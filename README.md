@@ -62,13 +62,18 @@ The marker is cleared before it's set because setting a marker a mob already has
   - **Unmark tagged** in the window (on by default): when the mob found is tagged by another player, the macro's marker is taken back off it. It uses `UnitIsTapDenied`, checked when your target changes and when its tag changes. The macro can't skip tagged mobs, because macros have no condition for it and addons can't change your target.
   - **Mark with** in the window picks the raid marker, or none. It's also in the options panel, along with whether the floating button shows and an **Open Target Finder** button.
   - **Show on mob tooltips** in the options panel adds a line when you hover a mob on your list: "the only mob you're finding", or "finding, 2 of 3 on your list". It only adds a line, so other addons' tooltip lines are unaffected.
+- **Sharing your list**
+  - **Share** in the window, or `/tf share`, sends your find list to your target if it's a player, otherwise to your raid or party. `/tf share <player>` whispers it to one player.
+  - Whoever receives it gets a prompt saying who sent it and which mobs, with **Replace mine**, **Add to mine** and **Decline**. Replacing swaps their find list for yours, adding puts the mobs they don't already have on the end of it; nothing changes before that, and the prompt goes away after a minute.
+  - It travels as an addon message (prefix `CJUFind`), so both players need CrazyJackUtils. A message holds about 250 characters, so a very long list is cut at the last name that fits, and the chat line says how many were sent.
+  - Received names are cleaned (no macro syntax, colour codes or links), at most 20 are taken, one player can only offer once every ten seconds, and players on your ignore list are skipped. **Accept find lists shared by other players** in the options turns receiving off.
 - **Limits**
   - A macro holds 255 characters, which is about three mobs. Ones that don't fit are greyed out in the window.
   - In instances the game withholds some unit names ("secret" values). Those units are skipped: they aren't remembered as seen and can't be put on the list from the target frame.
   - Macros and the floating button can't change in combat. Changes made in combat apply when it ends.
   - Pressing the macro clears your target first, so if nothing is found you end up with no target.
 
-The logic is in `Modules/Finder.lua` and tested by `spec/finder_spec.lua`. The window and button are in `Modules/FinderUI.lua` and need checking in game.
+The logic is in `Modules/Finder.lua` and tested by `spec/finder_spec.lua`. The window, button and the accept prompt are in `Modules/FinderUI.lua` and need checking in game.
 
 ## Layout
 

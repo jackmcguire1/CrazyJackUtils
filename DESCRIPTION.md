@@ -17,6 +17,7 @@ Looking for a particular mob? Pick it from a list and CrazyJackUtils writes the 
 - **Skips corpses.** Dead mobs are ignored unless you tick **Include dead mobs**.
 - **No marker on tagged mobs.** If the mob it finds is tagged by another player, the marker comes back off it. The macro can't skip them, so you move on yourself.
 - **A button if you'd rather click.** A small floating button targets with a click, opens the list with a right-click and finds a service with a shift-click. It can hide while you have nothing to find, or be turned off.
+- **Share your list with a friend.** Click **Share** in the window and your find list goes to your target (if it's a player) or your party or raid. They get a prompt showing who sent it and which mobs, and nothing changes unless they choose to replace their list or add to it. Both of you need CrazyJackUtils.
 - **Tooltip reminder.** Hovering a mob on your find list says so, and whether it's the only one you're finding.
 - **Find the nearest vendor, repairer or trainer.** Shift-click the floating button and pick a service. Target Finder puts the nearest one on your list and tells you how far away it is and which way. Needs QuestieDB.
 - **Show a mob on the world map.** Click the map button beside a mob to open the map on the zone where it spawns, with its spawn points pinned. Hover a pin for details, shift-click it to remove it, or click the map button again to clear them all. Needs QuestieDB.
@@ -40,6 +41,8 @@ Looking for a particular mob? Pick it from a list and CrazyJackUtils writes the 
 | `/tf hover` | Finds the mob under your cursor, or your target |
 | `/tf list` | Shows your find list |
 | `/tf clear` | Empties your find list |
+| `/tf share` | Shares your list with your target, or your party or raid |
+| `/tf share <player>` | Shares your list with one player |
 | `/tf nearest <service>` | Finds the nearest vendor, repair, banker, class trainer and so on |
 | `/fu` | Opens the CrazyJackUtils options |
 | `/fu on` or `/fu off` | Turns every module on or off |
@@ -54,6 +57,7 @@ Open them with `/fu`, the minimap button, or Options → AddOns → CrazyJackUti
 - Turn CrazyJackUtils, or any single module, on or off.
 - Choose the raid marker Target Finder puts on the mob it finds, or none. You can also pick it in the `/tf` window.
 - Open the Target Finder window.
+- Choose whether to accept find lists other players share with you. You are always asked first.
 - Show or hide the floating button, the **Find** button on the target frame, the right-click menu entries, the tooltip line and the minimap spawn points.
 - Show or hide the minimap button.
 
