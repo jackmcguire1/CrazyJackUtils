@@ -14,14 +14,14 @@ Looking for a particular mob? Pick it from a list and CrazyJackUtils writes the 
 - **Set it from the mob in front of you.** Target a mob and click **Find** on the target frame, pick **Find this mob** from its right-click menu, or hover a mob and press a key you've bound.
 - **Several mobs at once.** Add more than one mob and the macro tries each in turn until it finds one. Use the arrows in the window to change the order, or click the magnifying glass beside a mob to go for that one.
 - **History.** The window keeps the last ten mobs you looked for, so one you removed by accident is a click away.
-- **Skips corpses.** Dead mobs are ignored unless you tick **Include dead mobs**.
+- **Skips corpses.** Dead mobs are ignored unless you tick **Dead mobs** in the window.
 - **No marker on tagged mobs.** If the mob it finds is tagged by another player, the marker comes back off it. The macro can't skip them, so you move on yourself.
 - **A button if you'd rather click.** A small floating button targets with a click, opens the list with a right-click and finds a service with a shift-click. It can hide while you have nothing to find, or be turned off.
 - **Share your list with a friend.** Click **Share** in the window and your find list goes to your target (if it's a player) or your party or raid. They get a prompt showing who sent it and which mobs, and nothing changes unless they choose to replace their list or add to it. Both of you need CrazyJackUtils.
 - **Tooltip reminder.** Hovering a mob on your find list says so, and whether it's the only one you're finding.
 - **Find the nearest vendor, repairer or trainer.** Shift-click the floating button and pick a service, or a kind of vendor: general goods, trade goods or reagents. Target Finder puts the nearest one on your list and tells you how far away it is and which way. It works in the new zones too, such as Riverglades. Needs QuestieDB.
 - **Show a mob on the world map.** Click the map button beside a mob to open the map on the zone where it spawns, with its spawn points pinned. Hover a pin for details, shift-click it to remove it, or click the map button again to clear them all. Needs QuestieDB.
-- **Spawn points on the minimap.** The places your mobs are known to spawn show on the minimap with your chosen raid marker. If none is in range, the nearest one sits on the rim to point the way. Needs QuestieDB.
+- **Spawn points on the minimap.** The places your mobs are known to spawn show on the minimap with your chosen raid marker. If none is in range, the nearest one sits on the rim to point the way. Untick **Minimap** in the `/tf` window to hide them. Needs QuestieDB.
 
 ## Getting started
 

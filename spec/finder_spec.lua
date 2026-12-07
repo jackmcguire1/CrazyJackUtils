@@ -1300,6 +1300,39 @@ describe("sharing the find list", function()
       assert.equal(0, #shown)
     end)
 
+    it("ignores your own name in any case, with or without a realm", function()
+      local w = load()
+      local shown = popups(w)
+      receive(w, "1;Black Ooze", "Me", "PARTY")
+      receive(w, "1;Black Ooze", "ME-Other Realm", "RAID")
+      receive(w, "1;Black Ooze", "me-Realm", "WHISPER")
+      assert.equal(0, #shown)
+    end)
+
+    it("ignores the list you just sent coming back to you under another name", function()
+      local w = load({ finder = { targets = { "Black Ooze", "Green Ooze" } } })
+      local shown = popups(w)
+      w.game.group = "party"
+      w:Tf("share")
+      receive(w, "1;Black Ooze;Green Ooze", "Someone-Realm", "PARTY")
+      assert.equal(0, #shown)
+      -- A different list from them is still offered, as is the same one later on.
+      receive(w, "1;Red Ooze", "Bob-Realm", "PARTY")
+      assert.equal(1, #shown)
+      w.game.now = w.game.now + 6
+      receive(w, "1;Black Ooze;Green Ooze", "Eve-Realm", "PARTY")
+      assert.equal(2, #shown)
+    end)
+
+    it("still works when your own name is secret", function()
+      local w = load()
+      local shown = popups(w)
+      w.env.UnitName = function() return w.game.secret end
+      receive(w, "1;Black Ooze")
+      assert.equal(1, #shown)
+      assert.same({}, w.ns.errors)
+    end)
+
     it("ignores secret values", function()
       local w = load()
       local shown = popups(w)

@@ -302,30 +302,48 @@ list:SetScript("OnMouseWheel", function(_, delta)
   RefreshList()
 end)
 
-local allowDead = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
-allowDead:SetSize(24, 24)
-allowDead:SetPoint("BOTTOMLEFT", 12, 34)
-Label(allowDead, "Include dead mobs"):SetPoint("LEFT", allowDead, "RIGHT", 2, 1)
-allowDead:SetScript("OnClick", function(self)
-  module.db.allowDead = self:GetChecked() and true or false
-  module:Changed()
-end)
+-- A row of setting checkboxes. Each one sits after the previous one's label, so the row
+-- fits the window whatever width the font gives the labels.
+local lastCheckLabel
+local function Checkbox(text, title, tooltip, onClick)
+  local box = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+  box:SetSize(24, 24)
+  if lastCheckLabel then
+    box:SetPoint("LEFT", lastCheckLabel, "RIGHT", 4, -1)
+  else
+    box:SetPoint("BOTTOMLEFT", 12, 34)
+  end
+  lastCheckLabel = Label(box, text, "GameFontHighlightSmall")
+  lastCheckLabel:SetPoint("LEFT", box, "RIGHT", 0, 1)
+  box:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
+  box:SetScript("OnEnter", function(self)
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine(title)
+    GameTooltip:AddLine(tooltip, 1, 1, 1, true)
+    GameTooltip:Show()
+  end)
+  box:SetScript("OnLeave", function() GameTooltip:Hide() end)
+  return box
+end
 
-local unmarkTagged = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
-unmarkTagged:SetSize(24, 24)
-unmarkTagged:SetPoint("BOTTOMLEFT", 146, 34)
-Label(unmarkTagged, "Unmark tagged"):SetPoint("LEFT", unmarkTagged, "RIGHT", 2, 1)
-unmarkTagged:SetScript("OnClick", function(self)
-  module.db.unmarkTagged = self:GetChecked() and true or false
-end)
-unmarkTagged:SetScript("OnEnter", function(self)
-  GameTooltip:SetOwner(self, "ANCHOR_TOP")
-  GameTooltip:AddLine("Unmark tagged mobs")
-  GameTooltip:AddLine("When the mob found is tagged by another player, the marker is taken back off it. "
-    .. "The macro can't skip tagged mobs.", 1, 1, 1, true)
-  GameTooltip:Show()
-end)
-unmarkTagged:SetScript("OnLeave", function() GameTooltip:Hide() end)
+local allowDead = Checkbox("Dead mobs", "Include dead mobs",
+  "The macro targets corpses too, for skinning or looting.", function(checked)
+    module.db.allowDead = checked
+    module:Changed()
+  end)
+
+local unmarkTagged = Checkbox("Unmark tagged", "Unmark tagged mobs",
+  "When the mob found is tagged by another player, the marker is taken back off it. "
+    .. "The macro can't skip tagged mobs.", function(checked)
+    module.db.unmarkTagged = checked
+  end)
+
+local showPins = Checkbox("Minimap", "Spawn points on the minimap",
+  "Shows where the mobs on your list are known to spawn, with the marker you picked. Needs QuestieDB.",
+  function(checked)
+    module.db.minimapPins = checked
+    module.UpdateUI()
+  end)
 
 -- The raid marker the macro puts on the mob it finds: one icon each, the chosen one lit.
 Label(window, "Mark with"):SetPoint("BOTTOMLEFT", 16, 66)
@@ -439,6 +457,7 @@ local function RefreshWindow()
   RefreshList()
   allowDead:SetChecked(db.allowDead)
   unmarkTagged:SetChecked(db.unmarkTagged)
+  showPins:SetChecked(db.minimapPins)
   for i, pick in pairs(markerButtons) do pick:SetAlpha(i == db.marker and 1 or 0.3) end
 end
 

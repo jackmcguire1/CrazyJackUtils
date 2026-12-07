@@ -315,7 +315,9 @@ local SHARE_MAX_NAMES = 20
 local SHARE_NAME_BYTES = 64
 local SHARE_COOLDOWN = 10    -- seconds between offers from the same player
 local SHARE_CHANNELS = { WHISPER = true, PARTY = true, RAID = true }
+local SHARE_ECHO = 5         -- seconds a message we sent may take to come back to us
 local lastOffer = {}         -- [sender] = time() of their last offer
+local lastSent               -- { text = ..., at = time() } of the last list we sent
 
 -- The addon message for the find list, and how many of the mobs fit in it.
 function module:ShareText()
@@ -353,6 +355,7 @@ function module:Share(player)
     ns.Print("couldn't send your find list%s", sent == 0 and " - the first name is too long" or "")
     return false
   end
+  lastSent = { text = text, at = time() }
   ns.Print("sent your find list (%d of %d mobs) to %s, who'll be asked to accept it",
     sent, #self.db.targets, player or channel:lower())
   return true
@@ -388,6 +391,16 @@ local function ParseShare(text)
   end
   if #names == 0 then return nil end
   return names
+end
+
+-- Whether a message from `sender` is one we sent, come back to us through the group.
+-- By name first, then by being the text we just sent, so our own list isn't offered back
+-- to us whatever name it arrives under.
+local function FromSelf(sender, text)
+  local me = Plain(UnitName("player"))
+  local name = sender:match("^[^-]+")
+  if type(me) == "string" and name and name:lower() == me:lower() then return true end
+  return lastSent ~= nil and lastSent.text == text and time() - lastSent.at <= SHARE_ECHO
 end
 
 -- A find list arrived from `sender`. Holds it as the pending offer and, if the UI is
@@ -1102,7 +1115,7 @@ module.events = {
     prefix, text, channel, sender = Plain(prefix), Plain(text), Plain(channel), Plain(sender)
     if prefix ~= SHARE_PREFIX or not SHARE_CHANNELS[channel] then return end
     if type(text) ~= "string" or type(sender) ~= "string" then return end
-    if sender:match("^[^-]+") == UnitName("player") then return end -- our own group message
+    if FromSelf(sender, text) then return end -- our own group message
     self:ReceiveShare(sender, text)
   end,
   PLAYER_REGEN_DISABLED = function(self)

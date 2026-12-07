@@ -51,7 +51,7 @@ The marker is cleared before it's set because setting a marker a mob already has
 - **Minimap spawn points** (needs QuestieDB)
   - Addons can't see where a mob is, so the minimap shows where the mobs on your list are known to spawn (`NpcDB.spawns`), drawn with the chosen raid marker, or a gold dot if you chose none.
   - If no spawn point is within the minimap's range, the nearest one is drawn on the rim, slightly faded, to point the way.
-  - Turn it off with **Show spawn points on the minimap** in the options panel.
+  - Turn it off with the **Minimap** checkbox in the window, or **Show spawn points on the minimap** in the options panel. They're the same setting.
 - **Targeting**
   - The floating button stays on screen; with nothing to find it reads "Target Finder" and a click opens the window. Untick **Keep the button when there's nothing to find** in the options to have it show only while the list isn't empty. Click it to target, right-click to open the window, Shift-click for the nearest-services menu, Shift-drag to move it.
   - In the window, the magnifying glass beside a mob on your list targets just that mob. It runs a second macro, `FUFindOne`, which is written for that mob as you click and created the first time you use a magnifying glass. `FUFind` is never touched by it. These are secure buttons laid over the window rather than part of it, so the window can still be opened and moved in combat; they're hidden while you're in combat.
@@ -60,7 +60,8 @@ The marker is cleared before it's set because setting a marker a mob already has
   - **Pick up macro** in the window puts `FUFind` on your cursor to drop on an action bar.
   - "Target a mob on the find list" in the key bindings presses the floating button.
 - **Settings**
-  - **Include dead mobs** in the window drops the `[dead]` checks.
+  - The window has a row of three checkboxes: **Dead mobs**, **Unmark tagged** and **Minimap**. Hover one for what it does.
+  - **Dead mobs** in the window drops the `[dead]` checks.
   - **Unmark tagged** in the window (on by default): when the mob found is tagged by another player, the macro's marker is taken back off it. It uses `UnitIsTapDenied`, checked when your target changes and when its tag changes. The macro can't skip tagged mobs, because macros have no condition for it and addons can't change your target.
   - **Mark with** in the window picks the raid marker, or none. It's also in the options panel, along with whether the floating button shows and an **Open Target Finder** button.
   - **Show on mob tooltips** in the options panel adds a line when you hover a mob on your list: "the only mob you're finding", or "finding, 2 of 3 on your list". It only adds a line, so other addons' tooltip lines are unaffected.
@@ -68,7 +69,7 @@ The marker is cleared before it's set because setting a marker a mob already has
   - **Share** in the window, or `/tf share`, sends your find list to your target if it's a player, otherwise to your raid or party. `/tf share <player>` whispers it to one player.
   - Whoever receives it gets a prompt saying who sent it and which mobs, with **Replace mine**, **Add to mine** and **Decline**. Replacing swaps their find list for yours, adding puts their mobs in front of yours, in their order, and drops any of yours they already had. The sender's order is kept either way, since the macro tries mobs in list order. Nothing changes before that, and the prompt goes away after a minute.
   - It travels as an addon message (prefix `CJUFind`), so both players need CrazyJackUtils. A message holds about 250 characters, so a very long list is cut at the last name that fits, and the chat line says how many were sent.
-  - Received names are cleaned (no macro syntax, colour codes or links), at most 20 are taken, one player can only offer once every ten seconds, and players on your ignore list are skipped. **Accept find lists shared by other players** in the options turns receiving off.
+  - Received names are cleaned (no macro syntax, colour codes or links), at most 20 are taken, one player can only offer once every ten seconds, and players on your ignore list are skipped. Your own message, which comes back to you through the group, is never offered to you: it's recognised by your name, and by being the list you sent in the last five seconds, whatever name it comes back under. **Accept find lists shared by other players** in the options turns receiving off.
 - **Limits**
   - A macro holds 255 characters, which is about three mobs. Ones that don't fit are greyed out in the window.
   - In instances the game withholds some unit names ("secret" values). Those units are skipped: they aren't remembered as seen and can't be put on the list from the target frame.
