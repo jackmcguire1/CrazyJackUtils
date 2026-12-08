@@ -60,7 +60,7 @@ The marker is cleared before it's set because setting a marker a mob already has
   - **Pick up macro** in the window puts `FUFind` on your cursor to drop on an action bar.
   - "Target a mob on the find list" in the key bindings presses the floating button.
 - **Settings**
-  - The window has a row of three checkboxes: **Dead mobs**, **Unmark tagged** and **Minimap**. Hover one for what it does.
+  - The settings at the foot of the window are in two groups. **Targeting** has the raid marker, **Dead mobs** and **Unmark tagged**. **Display** has **Minimap**. Hover a checkbox for what it does.
   - **Dead mobs** in the window drops the `[dead]` checks.
   - **Unmark tagged** in the window (on by default): when the mob found is tagged by another player, the macro's marker is taken back off it. It uses `UnitIsTapDenied`, checked when your target changes and when its tag changes. The macro can't skip tagged mobs, because macros have no condition for it and addons can't change your target.
   - **Mark with** in the window picks the raid marker, or none. It's also in the options panel, along with whether the floating button shows and an **Open Target Finder** button.

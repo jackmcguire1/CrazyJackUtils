@@ -33,7 +33,7 @@ end
 ---------------------------------------------------------------------------
 
 local window = CreateFrame("Frame", "CrazyJackUtilsFinderWindow", UIParent, "BasicFrameTemplateWithInset")
-window:SetSize(WIDTH, 566)
+window:SetSize(WIDTH, 627) -- room at the foot for the Targeting and Display groups
 window:SetPoint("CENTER")
 window:SetMovable(true)
 window:SetClampedToScreen(true)
@@ -302,19 +302,29 @@ list:SetScript("OnMouseWheel", function(_, delta)
   RefreshList()
 end)
 
--- A row of setting checkboxes. Each one sits after the previous one's label, so the row
--- fits the window whatever width the font gives the labels.
-local lastCheckLabel
-local function Checkbox(text, title, tooltip, onClick)
+-- The settings at the foot of the window, in headed groups: Targeting (the marker and how
+-- the macro picks a mob) and Display (what's drawn outside the window). Three checkboxes in
+-- one row ran past the window's edge, and a group gives later settings somewhere to go.
+-- Bottom offsets, from the top of the Targeting group down to the buttons under Display:
+Label(window, "Targeting", "GameFontNormal"):SetPoint("BOTTOMLEFT", 16, 128)
+local MARKER_ROW = 106
+local CHECK_ROWS = { targeting = 80, display = 36 }
+Label(window, "Display", "GameFontNormal"):SetPoint("BOTTOMLEFT", 16, 62)
+
+-- Within a group's row each box sits after the previous one's label, so the row fits
+-- whatever width the font gives the labels.
+local lastCheckLabel = {}
+local function Checkbox(row, text, title, tooltip, onClick)
   local box = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
   box:SetSize(24, 24)
-  if lastCheckLabel then
-    box:SetPoint("LEFT", lastCheckLabel, "RIGHT", 4, -1)
+  if lastCheckLabel[row] then
+    box:SetPoint("LEFT", lastCheckLabel[row], "RIGHT", 4, -1)
   else
-    box:SetPoint("BOTTOMLEFT", 12, 34)
+    box:SetPoint("BOTTOMLEFT", 12, CHECK_ROWS[row])
   end
-  lastCheckLabel = Label(box, text, "GameFontHighlightSmall")
-  lastCheckLabel:SetPoint("LEFT", box, "RIGHT", 0, 1)
+  local label = Label(box, text, "GameFontHighlightSmall")
+  label:SetPoint("LEFT", box, "RIGHT", 0, 1)
+  lastCheckLabel[row] = label
   box:SetScript("OnClick", function(self) onClick(self:GetChecked() and true or false) end)
   box:SetScript("OnEnter", function(self)
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -326,19 +336,19 @@ local function Checkbox(text, title, tooltip, onClick)
   return box
 end
 
-local allowDead = Checkbox("Dead mobs", "Include dead mobs",
+local allowDead = Checkbox("targeting", "Dead mobs", "Include dead mobs",
   "The macro targets corpses too, for skinning or looting.", function(checked)
     module.db.allowDead = checked
     module:Changed()
   end)
 
-local unmarkTagged = Checkbox("Unmark tagged", "Unmark tagged mobs",
+local unmarkTagged = Checkbox("targeting", "Unmark tagged", "Unmark tagged mobs",
   "When the mob found is tagged by another player, the marker is taken back off it. "
     .. "The macro can't skip tagged mobs.", function(checked)
     module.db.unmarkTagged = checked
   end)
 
-local showPins = Checkbox("Minimap", "Spawn points on the minimap",
+local showPins = Checkbox("display", "Minimap", "Spawn points on the minimap",
   "Shows where the mobs on your list are known to spawn, with the marker you picked. Needs QuestieDB.",
   function(checked)
     module.db.minimapPins = checked
@@ -346,12 +356,12 @@ local showPins = Checkbox("Minimap", "Spawn points on the minimap",
   end)
 
 -- The raid marker the macro puts on the mob it finds: one icon each, the chosen one lit.
-Label(window, "Mark with"):SetPoint("BOTTOMLEFT", 16, 66)
+Label(window, "Mark with"):SetPoint("BOTTOMLEFT", 16, MARKER_ROW + 3)
 local markerButtons = {}
 for i = 0, 8 do
   local pick = CreateFrame("Button", nil, window)
   pick:SetSize(18, 18)
-  pick:SetPoint("BOTTOMLEFT", 80 + (i == 0 and 0 or 6 + i * 18), 63)
+  pick:SetPoint("BOTTOMLEFT", 80 + (i == 0 and 0 or 6 + i * 18), MARKER_ROW)
   if i == 0 then
     pick.text = Label(pick, "-", "GameFontHighlightLarge") -- no marker
     pick.text:SetPoint("CENTER")
